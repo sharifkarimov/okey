@@ -112,6 +112,10 @@ button.danger.armed{background:var(--a);color:#fff;border-color:var(--a)}
 .dealer .now button{padding:4px 10px;font-size:.8rem;border-radius:999px;background:transparent;color:var(--felt);border-color:currentColor}
 .deck{width:18px;height:24px;border-radius:4px;background:var(--tile);border:1px solid var(--tile-edge);box-shadow:3px -3px 0 -1px var(--tile),3px -3px 0 0 var(--tile-edge)}
 .dealer .ask{font-weight:600}
+.dealer .start-date{display:flex;align-items:center;gap:8px;font-weight:600;font-size:.9rem}
+.dealer .start-date input{width:auto;background:var(--felt-fg);color:var(--felt);border-color:transparent;padding:6px 10px}
+.date-edit{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted);font-weight:600}
+.date-edit input{width:auto;padding:5px 8px;font-size:.85rem}
 .dealer .picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;max-width:360px}
 .dealer .picks button{background:var(--felt-fg);color:var(--felt);border-color:transparent}
 .dealer .picks button.A{color:var(--tile-a)} .dealer .picks button.B{color:var(--tile-b)}
@@ -196,7 +200,10 @@ tr:last-child td{border-bottom:none}
   <section class="card">
     <div class="row" style="justify-content:space-between">
       <h2 id="handsTitle">Bu oyunun əlləri</h2>
-      <button class="small" id="newMatch" hidden>Yeni oyun başlat</button>
+      <div class="row">
+        <label class="date-edit" id="matchDateWrap" hidden><span>Tarix</span><input type="date" id="matchDate"></label>
+        <button class="small" id="newMatch" hidden>Yeni oyun başlat</button>
+      </div>
     </div>
     <div class="tbl-wrap"><table>
       <thead><tr><th>#</th><th>Nə oldu</th><th class="r" id="hA">A</th><th class="r" id="hB">B</th><th></th></tr></thead>
@@ -287,6 +294,12 @@ function result(m){
 const fmtDelta = v => v === 0 ? '' : (v > 0 ? '−' + v : '+' + (-v));
 const pad = x => String(x).padStart(2,'0');
 const fmtDate = ts => { const d = new Date(ts); return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear(); };
+const isoDay = ts => { const d = new Date(ts); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); };
+const todayIso = () => isoDay(Date.now());
+const validIso = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+// The game's date: the one picked at the start, else the day it was created.
+const matchIso = m => validIso(m && m.date) ? m.date : isoDay(n(m && m.startedAt, Date.now()));
+const dateOf = m => { const [y, mo, d] = matchIso(m).split('-'); return d + '.' + mo + '.' + y; };
 const fmtTime = ts => { const d = new Date(ts); return pad(d.getHours())+':'+pad(d.getMinutes()); };
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -325,7 +338,7 @@ function render(){
     const wName = r.winner==='A' ? c.teamA : r.winner==='B' ? c.teamB : null;
     foot.append(el('span',{text: wName ? 'Qalib: ' + wName + ' (' + Math.max(r.a,r.b) + ' xal qaldı)' : 'Heç-heçə'}));
     if (S.canWrite) foot.append(el('button',{class:'light small', text:'Yeni oyun başlat', onclick:newMatch}));
-  } else foot.textContent = m.no + '-ci oyun · ' + handsOf(m.id).length + ' əl yazılıb · ' + r.start + '-dən aşağı';
+  } else foot.textContent = m.no + '-ci oyun · ' + dateOf(m) + ' · ' + handsOf(m.id).length + ' əl yazılıb · ' + r.start + '-dən aşağı';
 
   // entry controls
   const blocked = !S.canWrite || !S.db || !ready || r.done || S.busy;
@@ -360,6 +373,12 @@ function renderDealer(m, r, c, ready, dealerNow){
   const needPick = !m || !m.dealer || !dealerNow || S.changeDealer;
   if (needPick){
     if (!S.canWrite){ box.append(el('div',{class:'ask', text:'Paylayan hələ seçilməyib.'})); return; }
+    if (!S.changeDealer){
+      const di = el('input',{type:'date', id:'startDate', 'aria-label':'Oyunun tarixi'});
+      di.value = validIso(S.startDate) ? S.startDate : (m ? matchIso(m) : todayIso());
+      di.addEventListener('change', () => { S.startDate = di.value; });
+      box.append(el('label',{class:'start-date'}, el('span',{text:'Oyunun tarixi'}), di));
+    }
     box.append(el('div',{class:'ask', text: S.changeDealer ? 'İndi kim paylayır?' : 'Kim birinci paylayır?'}));
     box.append(el('div',{class:'picks'}, ...ord.map(name => {
       const b = el('button',{class: teamOf(c,name), text:name, onclick: () => setDealer(name)}); b.disabled = S.busy; return b;
@@ -375,13 +394,17 @@ function renderDealer(m, r, c, ready, dealerNow){
 function setDealer(name){
   return withBusy(async () => {
     const c = cfg(); let m = current();
+    const wasStart = !S.changeDealer;
     if (!m || result(m).done){ await createMatch(m ? m.no + 1 : 1, name); }
     else {
       // store the first dealer so that the rotation lands on `name` now
       const ord = dealOrder(c); const k = finishedCount(m);
       const first = ord[(((ord.indexOf(name) - k) % 4) + 4) % 4];
-      await S.db.collection('matches').doc(m.id).update({ dealer: first });
+      const patch = { dealer: first };
+      if (wasStart && validIso(S.startDate)) patch.date = S.startDate;
+      await S.db.collection('matches').doc(m.id).update(patch);
     }
+    S.startDate = null;
     S.changeDealer = false;
   });
 }
@@ -400,6 +423,10 @@ function describe(h, c){
 function renderHands(m, c){
   const tb = $('hands'); tb.replaceChildren();
   $('handsTitle').textContent = m ? m.no + '-ci oyunun əlləri' : 'Bu oyunun əlləri';
+  const dw = $('matchDateWrap'), dIn = $('matchDate');
+  dw.hidden = !(m && S.db && S.canWrite);
+  if (m && document.activeElement !== dIn) dIn.value = matchIso(m);
+  dIn.disabled = S.busy;
   const list = m ? handsOf(m.id) : [];
   if (!list.length){ tb.append(el('tr',null, el('td',{colspan:'5', class:'empty', text: m ? 'Bu oyunda hələ əl yazılmayıb.' : 'Əllər burada görünəcək: kim bitirdi, kimdən neçə xal düşdü, hər əldən sonra nə qaldı.'}))); return; }
   let a = n(m.start, c.start), b = a, k = 0; const rows = [];
@@ -428,7 +455,7 @@ function renderStats(c, ready){
     const win = !r.done ? el('span',{class:'pill live', text:'gedir'}) : r.winner==='A' ? el('span',{class:'ca', text: c.teamA}) : r.winner==='B' ? el('span',{class:'cb', text: c.teamB}) : el('span',{class:'muted', text:'heç-heçə'});
     hist.append(el('tr',null,
       el('td',{class:'num', text: String(m.no)}),
-      el('td',{class:'num muted', text: fmtDate(m.startedAt)}),
+      el('td',{class:'num muted', text: dateOf(m)}),
       el('td',{class:'r', text: String(handsOf(m.id).length)}),
       el('td',{class:'r ca', text: String(r.a)}),
       el('td',{class:'r cb', text: String(r.b)}),
@@ -461,7 +488,7 @@ function fail(e){
 async function withBusy(fn){ if (S.busy) return; S.busy = true; render(); try { await fn(); } catch(e){ fail(e); } finally { S.busy = false; render(); } }
 async function createMatch(no, dealer){
   const ref = S.db.collection('matches').doc();
-  const m = { no, startedAt: Date.now(), start: cfg().start, dealer: dealer || null };
+  const m = { no, startedAt: Date.now(), date: validIso(S.startDate) ? S.startDate : todayIso(), start: cfg().start, dealer: dealer || null };
   await ref.set(m); return { id: ref.id, ...m };
 }
 function addHand(a, b, kind, by, note, player){
@@ -493,6 +520,11 @@ document.querySelectorAll('.kinds button').forEach(btn => btn.addEventListener('
   addHand(t==='B' ? v : 0, t==='A' ? v : 0, btn.dataset.kind, t, '', S.pick.name);
 }));
 $('newMatch').onclick = newMatch;
+$('matchDate').addEventListener('change', () => {
+  const v = $('matchDate').value; const m = current();
+  if (!m || !validIso(v) || v === matchIso(m)) return;
+  withBusy(async () => { await S.db.collection('matches').doc(m.id).update({ date: v }); toast('Tarix yazıldı: ' + v.split('-').reverse().join('.')); });
+});
 
 // Reset all games: first tap arms, second tap within 5 s deletes every game and hand (names and points stay).
 let resetTimer = null;
