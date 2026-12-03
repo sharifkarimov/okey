@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d5c43">
+<title>Okey Hesabı</title>
+<!-- ============ FIREBASE AYARLARI: Firebase konsolundan kopyalayıb bura yapışdırın ============ -->
+<script>
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB4jGsuXy4ukGVDsvXtAwFjxHaseYOSzp8",
+  authDomain: "okey-hesabi.firebaseapp.com",
+  databaseURL: "https://okey-hesabi-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "okey-hesabi",
+  appId: "1:831503264803:web:a618bdab175c060c971596"
+};
+</script>
+<!-- ============================================================================================ -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one narrow column like a score pad on the table — two tiles on top, entry pad, then this game's hands, then all-time totals. */
+:root{
+  --bg:#e6ece7; --surface:#fbfcfa; --sunk:#dfe7e1; --fg:#14211a; --muted:#56685d; --line:#c9d5cc;
+  --felt:#1d5c43; --felt-fg:#f1f6f2;
+  --a:#c3332c; --b:#1d5bb3; --a-soft:#f6dedb; --b-soft:#dbe5f5;
+  --tile:#fbf9f3; --tile-edge:#d6d0c1; --tile-shadow:rgba(20,33,26,.18);
+  --tile-a:#c3332c; --tile-b:#1d5bb3;
+  --ok:#1f7a4a; --warn:#a4630c;
+  --font-display:"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body:"Inter", "Segoe UI", system-ui, sans-serif;
+  --r:12px;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0d1a14; --surface:#13251c; --sunk:#0a1510; --fg:#e4ede7; --muted:#90a497; --line:#24402f;
+  --felt:#1f6b4d; --felt-fg:#eef6f1;
+  --a:#ff7a6e; --b:#78aaff; --a-soft:#3a1d1b; --b-soft:#17284a;
+  --tile:#f1eee5; --tile-edge:#bfb8a6; --tile-shadow:rgba(0,0,0,.5);
+  --ok:#5fd394; --warn:#f0b04d; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0d1a14; --surface:#13251c; --sunk:#0a1510; --fg:#e4ede7; --muted:#90a497; --line:#24402f;
+  --felt:#1f6b4d; --felt-fg:#eef6f1;
+  --a:#ff7a6e; --b:#78aaff; --a-soft:#3a1d1b; --b-soft:#17284a;
+  --tile:#f1eee5; --tile-edge:#bfb8a6; --tile-shadow:rgba(0,0,0,.5);
+  --ok:#5fd394; --warn:#f0b04d; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.45;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:20px 48px}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+h1,h2{font-family:var(--font-display);margin:0;text-wrap:balance}
+h1{font-size:1.7rem;font-weight:800;letter-spacing:-.01em}
+h2{font-size:1.05rem;font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.label{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:.8rem;font-weight:600;background:var(--sunk);color:var(--muted)}
+.pill.live{background:var(--felt);color:var(--felt-fg)}
+.pill.live::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+
+/* Scoreboard */
+.board{background:var(--felt);color:var(--felt-fg);border-radius:18px;padding:18px 16px 16px;display:flex;flex-direction:column;gap:14px}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.team{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;text-align:center}
+.team .name{font-weight:600;font-size:.95rem;max-width:100%;overflow-wrap:anywhere}
+.tile{background:var(--tile);border:1px solid var(--tile-edge);border-radius:12px;width:min(132px,100%);aspect-ratio:3/4;max-width:100%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 4px 0 var(--tile-edge),0 8px 18px var(--tile-shadow);position:relative}
+.tile .n{font-family:var(--font-display);font-weight:800;font-size:clamp(2.6rem,12vw,4rem);line-height:1;font-variant-numeric:tabular-nums}
+.tile .dot{width:12px;height:12px;border-radius:50%;margin-top:10px}
+.team.A .n{color:var(--tile-a)} .team.A .dot{background:var(--tile-a)}
+.team.B .n{color:var(--tile-b)} .team.B .dot{background:var(--tile-b)}
+.team.lost .tile{opacity:.55}
+.pips{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;max-width:150px}
+.pips i{width:6px;height:6px;border-radius:2px;background:rgba(255,255,255,.85)}
+.pips i.off{background:rgba(255,255,255,.2)}
+.banner{background:rgba(255,255,255,.12);border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:600}
+.board-note{font-size:.85rem;opacity:.85;text-align:center}
+
+/* Buttons */
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:10px 12px;font-weight:600}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--b);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+button.light{background:var(--felt-fg);color:var(--felt);border-color:transparent}
+button.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:6px 8px}
+button.small{padding:6px 10px;font-size:.85rem}
+
+/* Entry */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.step{display:flex;flex-direction:column;gap:8px}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.who button{padding:14px 10px;border-width:2px;overflow-wrap:anywhere}
+.who button.A{border-color:var(--a);color:var(--a)}
+.who button.B{border-color:var(--b);color:var(--b)}
+.who button.A[aria-pressed="true"]{background:var(--a);color:#fff}
+.who button.B[aria-pressed="true"]{background:var(--b);color:#fff}
+.who button.small{padding:9px 10px}
+.who button{display:flex;flex-direction:column;align-items:center;gap:2px}
+.deal-tag{font-size:.68rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
+.dealer{display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
+.dealer .now{display:inline-flex;align-items:center;gap:10px;background:var(--felt-fg);color:var(--felt);border-radius:999px;padding:8px 8px 8px 14px;font-weight:600;flex-wrap:wrap;justify-content:center}
+.dealer .now b{font-family:var(--font-display);font-weight:800;font-size:1.15rem}
+.dealer .now .next{font-weight:500;opacity:.75;font-size:.85rem}
+.dealer .now button{padding:4px 10px;font-size:.8rem;border-radius:999px;background:transparent;color:var(--felt);border-color:currentColor}
+.deck{width:18px;height:24px;border-radius:4px;background:var(--tile);border:1px solid var(--tile-edge);box-shadow:3px -3px 0 -1px var(--tile),3px -3px 0 0 var(--tile-edge)}
+.dealer .ask{font-weight:600}
+.dealer .picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;max-width:360px}
+.dealer .picks button{background:var(--felt-fg);color:var(--felt);border-color:transparent}
+.dealer .picks button.A{color:var(--tile-a)} .dealer .picks button.B{color:var(--tile-b)}
+select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
+.x2{border:2px solid var(--warn);color:var(--warn);background:transparent;padding:6px 14px;border-radius:999px;font-family:var(--font-display);font-weight:800}
+.x2[aria-pressed="true"]{background:var(--warn);color:var(--bg)}
+.kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.kinds button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left}
+.kinds button b{font-variant-numeric:tabular-nums;color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row > *{min-width:0}
+details{border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;color:var(--muted);list-style-position:outside}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:.82rem;color:var(--muted);font-weight:500}
+input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
+.hint{font-size:.82rem;color:var(--muted)}
+.ro{background:var(--sunk);border-radius:10px;padding:10px 12px;font-size:.88rem;color:var(--muted)}
+
+/* Tables */
+.tbl-wrap{overflow-x:auto;margin:0 -4px}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td .d{display:block;font-size:.78rem}
+.ca{color:var(--a)} .cb{color:var(--b)}
+tr:last-child td{border-bottom:none}
+.empty{color:var(--muted);font-size:.9rem;padding:6px 0}
+
+.stats{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;text-align:center}
+.stats .big{font-family:var(--font-display);font-weight:800;font-size:2.4rem;line-height:1;font-variant-numeric:tabular-nums}
+.stats .vs{color:var(--muted);font-weight:600}
+.stat-line{display:flex;justify-content:space-between;gap:10px;font-size:.88rem;padding:6px 0;border-top:1px solid var(--line)}
+.stat-line span:nth-child(2){color:var(--muted);text-align:center;flex:1}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom, 0px));background:var(--fg);color:var(--bg);
+  border-radius:12px;padding:10px 10px 10px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px);z-index:20}
+.toast button{background:transparent;color:var(--bg);border-color:color-mix(in srgb, var(--bg) 40%, transparent);padding:6px 10px}
+@media (prefers-reduced-motion: no-preference){ .tile .n{transition:color .2s} .toast{animation:up .18s ease-out} @keyframes up{from{transform:translate(-50%,8px);opacity:0}} }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="label">Okey · 2 komanda</div>
+      <h1>Okey Hesabı</h1>
+    </div>
+    <span class="pill" id="status">Yüklənir…</span>
+  </header>
+
+  <section class="board" id="board" aria-live="polite">
+    <div class="teams">
+      <div class="team A" id="tA"><div class="name" id="nA">Komanda A</div><div class="tile"><span class="n" id="sA">–</span><span class="dot"></span></div><div class="pips" id="pA"></div></div>
+      <div class="team B" id="tB"><div class="name" id="nB">Komanda B</div><div class="tile"><span class="n" id="sB">–</span><span class="dot"></span></div><div class="pips" id="pB"></div></div>
+    </div>
+    <div id="dealer" class="dealer" hidden></div>
+    <div id="boardFoot" class="board-note">Məlumatlar yüklənir…</div>
+  </section>
+
+  <section class="card" id="entry">
+    <h2>Əli yaz</h2>
+    <div id="roNote" class="ro" hidden></div>
+    <div class="step">
+      <span class="label">1 · Kim bitirdi?</span>
+      <div class="who" id="whoBox"></div>
+    </div>
+    <div class="step">
+      <div class="row" style="justify-content:space-between">
+        <span class="label">2 · Necə bitirdi? <span id="kindHint" style="text-transform:none;letter-spacing:0;font-weight:500">(xal rəqibdən düşülür)</span></span>
+        <button class="x2" id="x2" aria-pressed="false" title="Okey qırmızı və ya qaradırsa xallar 2 qat">2 qat</button>
+      </div>
+      <div class="kinds">
+        <button data-kind="adi" disabled><span>Adi</span><b data-p="adi">−2</b></button>
+        <button data-kind="okey" disabled><span>Okey ilə</span><b data-p="okey">−4</b></button>
+        <button data-kind="cut" disabled><span>Cüt</span><b data-p="cut">−4</b></button>
+        <button data-kind="cutOkey" disabled><span>Cüt + okey</span><b data-p="cutOkey">−8</b></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 id="handsTitle">Bu oyunun əlləri</h2>
+      <button class="small" id="newMatch" hidden>Yeni oyun başlat</button>
+    </div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>#</th><th>Nə oldu</th><th class="r" id="hA">A</th><th class="r" id="hB">B</th><th></th></tr></thead>
+      <tbody id="hands"></tbody>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <h2>Ümumi hesab</h2>
+    <div class="stats">
+      <div><div class="big ca" id="wA">0</div><div class="hint" id="wnA">Komanda A</div></div>
+      <div class="vs">oyun</div>
+      <div><div class="big cb" id="wB">0</div><div class="hint" id="wnB">Komanda B</div></div>
+    </div>
+    <div id="statLines"></div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Oyun</th><th>Tarix</th><th class="r">Əl</th><th class="r" id="gHA">A</th><th class="r" id="gHB">B</th><th>Qalib</th></tr></thead>
+      <tbody id="history"></tbody>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <details id="settings" style="border:none;padding:0">
+      <summary>Ayarlar: komandalar və xallar</summary>
+      <div class="fields">
+        <label class="f">Komanda A (qırmızı) · 1<input id="pA1" type="text" maxlength="20"></label>
+        <label class="f">Komanda A (qırmızı) · 2<input id="pA2" type="text" maxlength="20"></label>
+        <label class="f">Komanda B (göy) · 1<input id="pB1" type="text" maxlength="20"></label>
+        <label class="f">Komanda B (göy) · 2<input id="pB2" type="text" maxlength="20"></label>
+        <label class="f">Başlanğıc xal<input id="cStart" type="number" min="1" step="1"></label>
+        <label class="f">Adi<input id="cAdi" type="number" step="1"></label>
+        <label class="f">Okey ilə<input id="cOkey" type="number" step="1"></label>
+        <label class="f">Cüt<input id="cCut" type="number" step="1"></label>
+        <label class="f">Cüt + okey<input id="cCutOkey" type="number" step="1"></label>
+        <label class="f" style="grid-column:1/-1"><span id="cAfterLbl">Birinci oyunçudan sonra kim paylayır?</span>
+          <select id="cAfter"><option value="0">–</option><option value="1">–</option></select></label>
+      </div>
+      <p class="hint" id="cOrder" style="margin:8px 0 0"></p>
+      <div class="row" style="margin-top:10px"><button class="primary" id="cSave">Yadda saxla</button><span class="hint">Başlanğıc xal yalnız yeni oyunlara aiddir.</span></div>
+    </details>
+  </section>
+</div>
+<div class="toast" id="toast" hidden><span id="toastMsg"></span><button id="toastUndo" hidden>Geri al</button></div>
+
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+const DEF = { playersA:['Şərif','Kamil'], playersB:['Tahir','Xəzər'], start:20, pts:{adi:2, okey:4, cut:4, cutOkey:8, gosterge:1} };
+const KIND_LABEL = { adi:'Adi bitirdi', okey:'Okey ilə bitirdi', cut:'Cüt bitirdi', cutOkey:'Cüt + okey bitirdi', gosterge:'Göstərgə göstərdi', manual:'Əl ilə' };
+const S = { db:null, canWrite:true, config:null, matches:[], hands:[], got:{c:false,m:false,h:false}, pick:null, x2:false, busy:false, settingsDirty:false, confirmDel:null };
+
+const n = (v, d) => { const x = Number(v); return Number.isFinite(x) ? x : d; };
+function players(list, teamName, def){
+  let arr = Array.isArray(list) ? list.map(x => String(x||'').trim()) : (teamName ? String(teamName).split('&').map(x => x.trim()) : []);
+  return [arr[0] || def[0], arr[1] || def[1]];
+}
+function cfg(){
+  const c = S.config || {}; const p = c.pts || {};
+  const pa = players(c.playersA, c.teamA, DEF.playersA), pb = players(c.playersB, c.teamB, DEF.playersB);
+  return { playersA: pa, playersB: pb, teamA: pa.join(' & '), teamB: pb.join(' & '), start: n(c.start, DEF.start), afterA1: c.afterA1 === 1 ? 1 : 0,
+    pts: { adi:n(p.adi,DEF.pts.adi), okey:n(p.okey,DEF.pts.okey), cut:n(p.cut,DEF.pts.cut), cutOkey:n(p.cutOkey,DEF.pts.cutOkey), gosterge:n(p.gosterge,DEF.pts.gosterge) } };
+}
+const sortedMatches = () => S.matches.slice().sort((a,b)=>a.no-b.no || a.startedAt-b.startedAt);
+const current = () => { const m = sortedMatches(); return m[m.length-1] || null; };
+const handsOf = id => S.hands.filter(h=>h.matchId===id).sort((a,b)=>a.ts-b.ts);
+const FINISH = ['adi','okey','cut','cutOkey'];
+// Dealing goes round the table, so teams alternate: A1 → B? → A2 → B?
+const dealOrder = c => [c.playersA[0], c.playersB[c.afterA1], c.playersA[1], c.playersB[1 - c.afterA1]];
+const teamOf = (c, name) => c.playersA.includes(name) ? 'A' : 'B';
+function dealerAt(m, c, k){ // dealer of the k-th finished hand (0-based) in match m
+  if (!m || !m.dealer) return null; const ord = dealOrder(c); const i = ord.indexOf(m.dealer);
+  return i < 0 ? null : ord[(i + k) % 4];
+}
+const finishedCount = m => m ? handsOf(m.id).filter(h => FINISH.includes(h.kind)).length : 0;
+function score(m){
+  const start = n(m && m.start, cfg().start); let a = start, b = start;
+  if (m) for (const h of handsOf(m.id)) { a -= n(h.a,0); b -= n(h.b,0); }
+  return { a, b, start };
+}
+function result(m){
+  const s = score(m); const done = s.a <= 0 || s.b <= 0;
+  let winner = null; if (done) winner = s.a > s.b ? 'A' : s.b > s.a ? 'B' : 'draw';
+  return { ...s, done, winner };
+}
+const fmtDelta = v => v === 0 ? '' : (v > 0 ? '−' + v : '+' + (-v));
+const pad = x => String(x).padStart(2,'0');
+const fmtDate = ts => { const d = new Date(ts); return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear(); };
+const fmtTime = ts => { const d = new Date(ts); return pad(d.getHours())+':'+pad(d.getMinutes()); };
+function el(tag, attrs, ...kids){
+  const e = document.createElement(tag);
+  if (attrs) for (const k in attrs){ if (k==='class') e.className = attrs[k]; else if (k==='text') e.textContent = attrs[k]; else if (k.startsWith('on')) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+  for (const k of kids) if (k!=null) e.append(k);
+  return e;
+}
+
+/* ---------- render ---------- */
+function render(){
+  const c = cfg(); const ready = S.got.m && S.got.h;
+  for (const [id,t] of [['nA',c.teamA],['nB',c.teamB],['wnA',c.teamA],['wnB',c.teamB]]) $(id).textContent = t;
+  for (const id of ['hA','gHA']) $(id).textContent = short(c.teamA);
+  for (const id of ['hB','gHB']) $(id).textContent = short(c.teamB);
+  const mult = S.x2 ? 2 : 1;
+  document.querySelectorAll('[data-p]').forEach(b => { const v = c.pts[b.dataset.p] * mult; b.textContent = b.tagName==='B' ? fmtDelta(v) || '0' : v; });
+
+  const m = current(); const r = m ? result(m) : { a:c.start, b:c.start, start:c.start, done:false, winner:null };
+  $('sA').textContent = ready ? r.a : '–'; $('sB').textContent = ready ? r.b : '–';
+  pips($('pA'), r.a, r.start); pips($('pB'), r.b, r.start);
+  $('tA').classList.toggle('lost', r.done && r.winner==='B'); $('tB').classList.toggle('lost', r.done && r.winner==='A');
+
+  const foot = $('boardFoot'); foot.replaceChildren(); foot.className = 'board-note';
+  const status = $('status');
+  if (!S.db && S.dbChecked){ status.textContent = 'Oflayn'; status.className='pill'; }
+  else if (!ready){ status.textContent = 'Yüklənir…'; status.className='pill'; }
+  else if (!m){ status.textContent = 'Oyun yoxdur'; status.className='pill'; }
+  else if (r.done){ status.textContent = m.no + '-ci oyun bitdi'; status.className='pill'; }
+  else { status.textContent = m.no + '-ci oyun gedir'; status.className='pill live'; }
+
+  if (S.dbChecked && !S.db) foot.textContent = 'Hesab bazasına qoşulmaq olmadı. Faylın yuxarısındakı FIREBASE_CONFIG hissəsini yoxlayın və ya interneti yoxlayıb səhifəni yeniləyin.';
+  else if (!ready) foot.textContent = S.slow ? 'Məlumatlara hələ çatmaq olmur. İnterneti yoxlayın.' : 'Məlumatlar yüklənir…';
+  else if (!m) foot.textContent = 'Hələ oyun yoxdur. Birinci əli yazın, oyun özü başlayacaq.';
+  else if (r.done){
+    foot.className = 'banner';
+    const wName = r.winner==='A' ? c.teamA : r.winner==='B' ? c.teamB : null;
+    foot.append(el('span',{text: wName ? 'Qalib: ' + wName + ' (' + Math.max(r.a,r.b) + ' xal qaldı)' : 'Heç-heçə'}));
+    if (S.canWrite) foot.append(el('button',{class:'light small', text:'Yeni oyun başlat', onclick:newMatch}));
+  } else foot.textContent = m.no + '-ci oyun · ' + handsOf(m.id).length + ' əl yazılıb · ' + r.start + '-dən aşağı';
+
+  // entry controls
+  const blocked = !S.canWrite || !S.db || !ready || r.done || S.busy;
+  const order = [['A',c.playersA[0]],['B',c.playersB[0]],['A',c.playersA[1]],['B',c.playersB[1]]];
+  const dealerNow = ready && m && !r.done ? dealerAt(m, c, finishedCount(m)) : null;
+  $('whoBox').replaceChildren(...order.map(([t,name]) => {
+    const on = !!S.pick && S.pick.team===t && S.pick.name===name;
+    const b = el('button',{class:t, 'aria-pressed': String(on), onclick: () => { S.pick = on ? null : {team:t, name}; render(); }},
+      el('span',{text:name}), name===dealerNow ? el('span',{class:'deal-tag', text:'paylayır'}) : null);
+    b.disabled = blocked; return b;
+  }));
+  $('x2').setAttribute('aria-pressed', String(S.x2)); $('x2').disabled = blocked;
+  renderDealer(m, r, c, ready, dealerNow);
+  document.querySelectorAll('.kinds button').forEach(b => b.disabled = blocked || !S.pick);
+  $('kindHint').textContent = S.pick ? '(' + (S.pick.team==='A' ? c.teamB : c.teamA) + ' xal itirir' + (S.x2 ? ', 2 qat' : '') + ')' : '(əvvəl kim bitirdiyini seçin)';
+  const ro = $('roNote');
+  if (S.db && !S.canWrite){ ro.hidden = false; ro.textContent = 'Baza yazmağa icazə vermir. Firebase-də Realtime Database → Rules bölməsini yoxlayın.'; }
+  else if (ready && r.done && S.canWrite){ ro.hidden = false; ro.textContent = 'Bu oyun bitib. Yazmağa davam etmək üçün yeni oyun başladın.'; }
+  else ro.hidden = true;
+  $('newMatch').hidden = !(S.canWrite && S.db && ready && m && !r.done && handsOf(m.id).length);
+
+  renderHands(m, c);
+  renderStats(c, ready);
+  fillSettings();
+}
+function renderDealer(m, r, c, ready, dealerNow){
+  const box = $('dealer'); box.replaceChildren();
+  const show = ready && S.db && (!m || !r.done);
+  box.hidden = !show; if (!show) return;
+  const ord = dealOrder(c);
+  const needPick = !m || !m.dealer || !dealerNow || S.changeDealer;
+  if (needPick){
+    if (!S.canWrite){ box.append(el('div',{class:'ask', text:'Paylayan hələ seçilməyib.'})); return; }
+    box.append(el('div',{class:'ask', text: S.changeDealer ? 'İndi kim paylayır?' : 'Kim birinci paylayır?'}));
+    box.append(el('div',{class:'picks'}, ...ord.map(name => {
+      const b = el('button',{class: teamOf(c,name), text:name, onclick: () => setDealer(name)}); b.disabled = S.busy; return b;
+    })));
+    if (S.changeDealer) box.append(el('button',{class:'ghost small', style:'color:inherit', text:'Ləğv et', onclick: () => { S.changeDealer = false; render(); }}));
+    return;
+  }
+  const next = ord[(ord.indexOf(dealerNow) + 1) % 4];
+  const chip = el('div',{class:'now'}, el('span',{class:'deck', 'aria-hidden':'true'}), el('span',null, 'Paylayan: ', el('b',{text:dealerNow})), el('span',{class:'next', text:'sonra ' + next}));
+  if (S.canWrite) chip.append(el('button',{text:'Dəyiş', onclick: () => { S.changeDealer = true; render(); }}));
+  box.append(chip);
+}
+function setDealer(name){
+  return withBusy(async () => {
+    const c = cfg(); let m = current();
+    if (!m || result(m).done){ await createMatch(m ? m.no + 1 : 1, name); }
+    else {
+      // store the first dealer so that the rotation lands on `name` now
+      const ord = dealOrder(c); const k = finishedCount(m);
+      const first = ord[(((ord.indexOf(name) - k) % 4) + 4) % 4];
+      await S.db.collection('matches').doc(m.id).update({ dealer: first });
+    }
+    S.changeDealer = false;
+  });
+}
+const short = t =>t.length > 14 ? t.slice(0,13) + '…' : t;
+function pips(box, val, start){
+  const total = Math.max(0, Math.min(40, start)); const on = Math.max(0, Math.min(total, val));
+  box.replaceChildren(...Array.from({length: total}, (_, i) => el('i', i < on ? null : {class:'off'})));
+  box.setAttribute('aria-hidden','true');
+}
+function describe(h, c){
+  const k = KIND_LABEL[h.kind] || 'Əl';
+  if (h.kind === 'manual') return h.note ? 'Əl ilə: ' + h.note : 'Əl ilə yazılıb';
+  const who = h.player ? String(h.player) : h.by==='A' ? c.teamA : h.by==='B' ? c.teamB : '';
+  return (who ? who + ' · ' : '') + k + (h.x2 ? ' · 2 qat' : '');
+}
+function renderHands(m, c){
+  const tb = $('hands'); tb.replaceChildren();
+  $('handsTitle').textContent = m ? m.no + '-ci oyunun əlləri' : 'Bu oyunun əlləri';
+  const list = m ? handsOf(m.id) : [];
+  if (!list.length){ tb.append(el('tr',null, el('td',{colspan:'5', class:'empty', text: m ? 'Bu oyunda hələ əl yazılmayıb.' : 'Əllər burada görünəcək: kim bitirdi, kimdən neçə xal düşdü, hər əldən sonra nə qaldı.'}))); return; }
+  let a = n(m.start, c.start), b = a, k = 0; const rows = [];
+  list.forEach((h, i) => {
+    a -= n(h.a,0); b -= n(h.b,0);
+    const dealt = FINISH.includes(h.kind) ? dealerAt(m, c, k++) : null;
+    const del = el('button',{class:'ghost small', 'aria-label':'Əli sil', text: S.confirmDel===h.id ? 'Sil?' : '✕'});
+    del.disabled = !S.canWrite || !S.db;
+    del.addEventListener('click', () => askDelete(h.id));
+    rows.push(el('tr',null,
+      el('td',{class:'num muted', text: String(i+1)}),
+      el('td',null, el('span',{text: describe(h, c)}), el('span',{class:'d muted', text: fmtTime(h.ts) + (dealt ? ' · paylayan ' + dealt : '')})),
+      el('td',{class:'r'}, el('span',{class:'ca', text: String(a)}), el('span',{class:'d muted', text: fmtDelta(n(h.a,0))})),
+      el('td',{class:'r'}, el('span',{class:'cb', text: String(b)}), el('span',{class:'d muted', text: fmtDelta(n(h.b,0))})),
+      el('td',{class:'r'}, del)));
+  });
+  tb.append(...rows.reverse());
+}
+function renderStats(c, ready){
+  const ms = sortedMatches(); let wA = 0, wB = 0, draws = 0, handsA = 0, handsB = 0, lostA = 0, lostB = 0;
+  for (const h of S.hands){ if (h.by==='A' && h.kind!=='gosterge') handsA++; if (h.by==='B' && h.kind!=='gosterge') handsB++; lostA += n(h.a,0); lostB += n(h.b,0); }
+  const hist = $('history'); hist.replaceChildren();
+  for (const m of ms.slice().reverse()){
+    const r = result(m);
+    if (r.done){ if (r.winner==='A') wA++; else if (r.winner==='B') wB++; else draws++; }
+    const win = !r.done ? el('span',{class:'pill live', text:'gedir'}) : r.winner==='A' ? el('span',{class:'ca', text: c.teamA}) : r.winner==='B' ? el('span',{class:'cb', text: c.teamB}) : el('span',{class:'muted', text:'heç-heçə'});
+    hist.append(el('tr',null,
+      el('td',{class:'num', text: String(m.no)}),
+      el('td',{class:'num muted', text: fmtDate(m.startedAt)}),
+      el('td',{class:'r', text: String(handsOf(m.id).length)}),
+      el('td',{class:'r ca', text: String(r.a)}),
+      el('td',{class:'r cb', text: String(r.b)}),
+      el('td',null, win)));
+  }
+  if (!ms.length) hist.append(el('tr',null, el('td',{colspan:'6', class:'empty', text: ready ? 'Bitən oyunlar burada siyahı ilə görünəcək.' : 'Yüklənir…'})));
+  $('wA').textContent = wA; $('wB').textContent = wB;
+  const lines = $('statLines'); lines.replaceChildren();
+  const line = (x, label, y) => el('div',{class:'stat-line'}, el('span',{class:'ca num', text:String(x)}), el('span',{text:label}), el('span',{class:'cb num', text:String(y)}));
+  const per = {}; for (const h of S.hands) if (h.player && h.kind!=='gosterge' && h.kind!=='manual') per[h.player] = (per[h.player]||0) + 1;
+  const perTxt = ps => ps.map(p => p + ' ' + (per[p]||0)).join(' · ');
+  lines.append(line(handsA, 'bitirilən əl', handsB),
+    el('div',{class:'stat-line'}, el('span',{class:'ca', text:perTxt(c.playersA)}), el('span',{text:'kim neçə bitirib'}), el('span',{class:'cb', text:perTxt(c.playersB), style:'text-align:right'})),
+    line(lostA, 'itirilən xal', lostB));
+  if (draws) lines.append(el('div',{class:'stat-line'}, el('span'), el('span',{text: draws + ' heç-heçə'}), el('span')));
+}
+
+/* ---------- writes ---------- */
+let toastTimer = null;
+function toast(msg, undoId){
+  $('toastMsg').textContent = msg; const u = $('toastUndo');
+  u.hidden = !undoId; u.onclick = undoId ? async () => { hideToast(); try { await S.db.collection('hands').doc(undoId).delete(); toast('Geri alındı'); } catch(e){ fail(e); } } : null;
+  $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, undoId ? 6000 : 3000);
+}
+function hideToast(){ $('toast').hidden = true; }
+function fail(e){
+  if (e && e.code === 'invalid_argument' && S.canWrite){ S.canWrite = false; render(); toast('Yazmaq icazəniz yoxdur'); return; }
+  toast(e && e.code === 'quota_exceeded' ? 'Baza doludur' : 'Yazmaq alınmadı, yenidən cəhd edin');
+}
+async function withBusy(fn){ if (S.busy) return; S.busy = true; render(); try { await fn(); } catch(e){ fail(e); } finally { S.busy = false; render(); } }
+async function createMatch(no, dealer){
+  const ref = S.db.collection('matches').doc();
+  const m = { no, startedAt: Date.now(), start: cfg().start, dealer: dealer || null };
+  await ref.set(m); return { id: ref.id, ...m };
+}
+function addHand(a, b, kind, by, note, player){
+  return withBusy(async () => {
+    let m = current();
+    if (!m) m = await createMatch(1);
+    else if (result(m).done) { toast('Oyun bitib, yeni oyun başladın'); return; }
+    const x2 = kind !== 'manual' && S.x2;
+    const ref = await S.db.collection('hands').add({ matchId: m.id, ts: Date.now(), a, b, kind, by: by || null, player: player || null, x2, note: note || '' });
+    S.pick = null;
+    S.x2 = false; // the hand is over
+    const c = cfg(); const lost = a ? c.teamA + ' −' + a : b ? c.teamB + ' −' + b : 'Yazıldı';
+    toast(kind==='manual' ? 'Yazıldı' : lost, ref.id);
+  });
+}
+function newMatch(){
+  return withBusy(async () => { const m = current(); await createMatch(m ? m.no + 1 : 1); S.pick = null; S.x2 = false; toast('Yeni oyun başladı'); });
+}
+function askDelete(id){
+  if (S.confirmDel !== id){ S.confirmDel = id; render(); setTimeout(() => { if (S.confirmDel === id){ S.confirmDel = null; render(); } }, 3500); return; }
+  S.confirmDel = null;
+  withBusy(async () => { await S.db.collection('hands').doc(id).delete(); toast('Əl silindi'); });
+}
+
+/* ---------- events ---------- */
+$('x2').onclick = () => { S.x2 = !S.x2; render(); };
+document.querySelectorAll('.kinds button').forEach(btn => btn.addEventListener('click', () => {
+  if (!S.pick) return; const t = S.pick.team; const v = cfg().pts[btn.dataset.kind] * (S.x2 ? 2 : 1);
+  addHand(t==='B' ? v : 0, t==='A' ? v : 0, btn.dataset.kind, t, '', S.pick.name);
+}));
+$('newMatch').onclick = newMatch;
+
+const SET_IDS = ['pA1','pA2','pB1','pB2','cStart','cAdi','cOkey','cCut','cCutOkey','cAfter'];
+SET_IDS.forEach(id => $(id).addEventListener('input', () => { S.settingsDirty = true; }));
+function fillSettings(){
+  if (S.settingsDirty) return; const c = cfg();
+  const vals = { pA1:c.playersA[0], pA2:c.playersA[1], pB1:c.playersB[0], pB2:c.playersB[1], cStart:c.start, cAdi:c.pts.adi, cOkey:c.pts.okey, cCut:c.pts.cut, cCutOkey:c.pts.cutOkey, cAfter:String(c.afterA1) };
+  const opts = $('cAfter').options; opts[0].textContent = c.playersB[0]; opts[1].textContent = c.playersB[1];
+  $('cAfterLbl').textContent = c.playersA[0] + '-dən sonra kim paylayır?';
+  $('cOrder').textContent = 'Paylama sırası: ' + dealOrder(c).join(' → ') + ' → ' + dealOrder(c)[0];
+  for (const id of SET_IDS) if (document.activeElement !== $(id)) $(id).value = vals[id];
+  $('cSave').disabled = !S.canWrite || !S.db;
+}
+$('cSave').onclick = () => withBusy(async () => {
+  const c = cfg(); const v = id => $(id).value;
+  const pl = (id, d) => v(id).trim().slice(0,20) || d;
+  const playersA = [pl('pA1', c.playersA[0]), pl('pA2', c.playersA[1])], playersB = [pl('pB1', c.playersB[0]), pl('pB2', c.playersB[1])];
+  const data = { playersA, playersB, teamA: playersA.join(' & '), teamB: playersB.join(' & '),
+    start: Math.max(1, Math.round(n(v('cStart'), c.start))), afterA1: v('cAfter') === '1' ? 1 : 0,
+    pts: { adi:Math.round(n(v('cAdi'),c.pts.adi)), okey:Math.round(n(v('cOkey'),c.pts.okey)), cut:Math.round(n(v('cCut'),c.pts.cut)), cutOkey:Math.round(n(v('cCutOkey'),c.pts.cutOkey)) } };
+  await S.db.doc('config/main').set(data);
+  S.config = data; S.settingsDirty = false; toast('Ayarlar saxlandı');
+});
+
+/* ---------- boot ---------- */
+render();
+// Small adapter: the page talks to Firebase Realtime Database through the same
+// doc()/collection() calls it used before. Everything lives under /okey.
+function makeDb(rtdb){
+  const root = rtdb.ref('okey');
+  const wrapErr = e => { const m = String(e && (e.code || e.message) || ''); return { code: /permission/i.test(m) ? 'invalid_argument' : 'unavailable', message: m }; };
+  const guard = p => p.catch(e => { throw wrapErr(e); });
+  const listen = (r, map, next, err) => {
+    const cb = s => next(map(s));
+    r.on('value', cb, e => err && err(wrapErr(e)));
+    return () => r.off('value', cb);
+  };
+  const docRef = path => { const r = root.child(path); return {
+    id: path.split('/').pop(),
+    set: d => guard(r.set(d)), update: d => guard(r.update(d)), delete: () => guard(r.remove()),
+    onSnapshot: (next, err) => listen(r, s => { const v = s.val(); return { exists: s.exists(), data: () => v, metadata: { fromCache: false } }; }, next, err)
+  }; };
+  return {
+    doc: docRef,
+    collection: path => ({
+      doc: id => docRef(path + '/' + (id || root.child(path).push().key)),
+      add: async d => { const ref = docRef(path + '/' + root.child(path).push().key); await ref.set(d); return ref; },
+      onSnapshot: (next, err) => listen(root.child(path), s => {
+        const docs = []; s.forEach(ch => { const v = ch.val(); docs.push({ id: ch.key, exists: true, data: () => v }); return false; });
+        return { docs, size: docs.length, metadata: { fromCache: false } };
+      }, next, err)
+    })
+  };
+}
+(async function boot(){
+  let db = null;
+  try {
+    const conf = window.FIREBASE_CONFIG || {};
+    if (window.firebase && conf.databaseURL && !/YOUR_/.test(conf.databaseURL)) {
+      const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(conf);
+      db = makeDb(firebase.database(app));
+    }
+  } catch(e){ console.error(e); }
+  S.dbChecked = true; S.db = db;
+  if (!db){ render(); return; }
+  const slow = setTimeout(() => { S.slow = true; render(); }, 10000);
+  const settle = (k, snap) => { if (!snap.metadata.fromCache){ S.got[k] = true; if (S.got.c && S.got.m && S.got.h) clearTimeout(slow); } else if (snap.docs ? snap.size : snap.exists) S.got[k] = true; };
+  const onErr = k => e => { S.got[k] = true; clearTimeout(slow); render(); if (e && e.code !== 'revoked') toast('Məlumat oxunmadı'); };
+  db.doc('config/main').onSnapshot(s => { S.config = s.exists ? s.data() : null; settle('c', s); render(); }, onErr('c'));
+  db.collection('matches').onSnapshot(s => { S.matches = s.docs.map(d => ({ id:d.id, ...d.data(), no:n(d.data().no,0), startedAt:n(d.data().startedAt,0) })); settle('m', s); render(); }, onErr('m'));
+  db.collection('hands').onSnapshot(s => { S.hands = s.docs.map(d => ({ id:d.id, ...d.data(), ts:n(d.data().ts,0) })); settle('h', s); render(); }, onErr('h'));
+  render();
+})();
+})();
+</script>
