@@ -100,6 +100,9 @@ button.small{padding:6px 10px;font-size:.85rem}
 .who button.A[aria-pressed="true"]{background:var(--a);color:#fff}
 .who button.B[aria-pressed="true"]{background:var(--b);color:#fff}
 .who button.small{padding:9px 10px}
+.reset-row{justify-content:flex-end;border-top:1px solid var(--line);padding-top:12px}
+button.danger{background:transparent;color:var(--a);border-color:color-mix(in srgb, var(--a) 45%, transparent)}
+button.danger.armed{background:var(--a);color:#fff;border-color:var(--a)}
 .who button{display:flex;flex-direction:column;align-items:center;gap:2px}
 .deal-tag{font-size:.68rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
 .dealer{display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
@@ -213,6 +216,9 @@ tr:last-child td{border-bottom:none}
       <thead><tr><th>Oyun</th><th>Tarix</th><th class="r">Əl</th><th class="r" id="gHA">A</th><th class="r" id="gHB">B</th><th>Qalib</th></tr></thead>
       <tbody id="history"></tbody>
     </table></div>
+    <div class="row reset-row" id="resetRow">
+      <button class="danger small" id="resetBtn">Ümumi hesabı sıfırla</button>
+    </div>
   </section>
 
   <section class="card">
@@ -344,6 +350,7 @@ function render(){
   renderHands(m, c);
   renderStats(c, ready);
   fillSettings();
+  if (typeof renderReset === 'function') renderReset();
 }
 function renderDealer(m, r, c, ready, dealerNow){
   const box = $('dealer'); box.replaceChildren();
@@ -487,6 +494,29 @@ document.querySelectorAll('.kinds button').forEach(btn => btn.addEventListener('
 }));
 $('newMatch').onclick = newMatch;
 
+// Reset all games: first tap arms, second tap within 5 s deletes every game and hand (names and points stay).
+let resetTimer = null;
+function renderReset(){
+  const b = $('resetBtn'); const armed = !!S.resetArmed;
+  b.classList.toggle('armed', armed);
+  b.textContent = armed ? 'Bütün oyunlar silinsin? Təsdiq üçün yenə basın' : 'Ümumi hesabı sıfırla';
+  b.disabled = !S.db || !S.canWrite || S.busy || (!S.matches.length && !S.hands.length);
+}
+$('resetBtn').onclick = () => {
+  if (!S.resetArmed){
+    S.resetArmed = true; renderReset();
+    clearTimeout(resetTimer); resetTimer = setTimeout(() => { S.resetArmed = false; renderReset(); }, 5000);
+    return;
+  }
+  clearTimeout(resetTimer); S.resetArmed = false;
+  withBusy(async () => {
+    await S.db.collection('hands').clear();
+    await S.db.collection('matches').clear();
+    S.pick = null; S.x2 = false; S.changeDealer = false;
+    toast('Ümumi hesab sıfırlandı');
+  });
+};
+
 const SET_IDS = ['pA1','pA2','pB1','pB2','cStart','cAdi','cOkey','cCut','cCutOkey','cAfter'];
 SET_IDS.forEach(id => $(id).addEventListener('input', () => { S.settingsDirty = true; }));
 function fillSettings(){
@@ -531,6 +561,7 @@ function makeDb(rtdb){
     doc: docRef,
     collection: path => ({
       doc: id => docRef(path + '/' + (id || root.child(path).push().key)),
+      clear: () => guard(root.child(path).remove()),
       add: async d => { const ref = docRef(path + '/' + root.child(path).push().key); await ref.set(d); return ref; },
       onSnapshot: (next, err) => listen(root.child(path), s => {
         const docs = []; s.forEach(ch => { const v = ch.val(); docs.push({ id: ch.key, exists: true, data: () => v }); return false; });
