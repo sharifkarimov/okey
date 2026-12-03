@@ -236,6 +236,8 @@ tr:last-child td{border-bottom:none}
         <label class="f">Komanda A (qırmızı) · 2<input id="pA2" type="text" maxlength="20"></label>
         <label class="f">Komanda B (göy) · 1<input id="pB1" type="text" maxlength="20"></label>
         <label class="f">Komanda B (göy) · 2<input id="pB2" type="text" maxlength="20"></label>
+        <label class="f"><span id="cCarryALbl">Əvvəlki qələbələr · A</span><input id="cCarryA" type="number" min="0" step="1"></label>
+        <label class="f"><span id="cCarryBLbl">Əvvəlki qələbələr · B</span><input id="cCarryB" type="number" min="0" step="1"></label>
         <label class="f">Başlanğıc xal<input id="cStart" type="number" min="1" step="1"></label>
         <label class="f">Adi<input id="cAdi" type="number" step="1"></label>
         <label class="f">Okey ilə<input id="cOkey" type="number" step="1"></label>
@@ -267,6 +269,7 @@ function cfg(){
   const c = S.config || {}; const p = c.pts || {};
   const pa = players(c.playersA, c.teamA, DEF.playersA), pb = players(c.playersB, c.teamB, DEF.playersB);
   return { playersA: pa, playersB: pb, teamA: pa.join(' & '), teamB: pb.join(' & '), start: n(c.start, DEF.start), afterA1: c.afterA1 === 1 ? 1 : 0,
+    carryA: Math.max(0, n(c.carry && c.carry.A, 0)), carryB: Math.max(0, n(c.carry && c.carry.B, 0)),
     pts: { adi:n(p.adi,DEF.pts.adi), okey:n(p.okey,DEF.pts.okey), cut:n(p.cut,DEF.pts.cut), cutOkey:n(p.cutOkey,DEF.pts.cutOkey), gosterge:n(p.gosterge,DEF.pts.gosterge) } };
 }
 const sortedMatches = () => S.matches.slice().sort((a,b)=>a.no-b.no || a.startedAt-b.startedAt);
@@ -462,7 +465,7 @@ function renderStats(c, ready){
       el('td',null, win)));
   }
   if (!ms.length) hist.append(el('tr',null, el('td',{colspan:'6', class:'empty', text: ready ? 'Bitən oyunlar burada siyahı ilə görünəcək.' : 'Yüklənir…'})));
-  $('wA').textContent = wA; $('wB').textContent = wB;
+  $('wA').textContent = wA + c.carryA; $('wB').textContent = wB + c.carryB;
   const lines = $('statLines'); lines.replaceChildren();
   const line = (x, label, y) => el('div',{class:'stat-line'}, el('span',{class:'ca num', text:String(x)}), el('span',{text:label}), el('span',{class:'cb num', text:String(y)}));
   const per = {}; for (const h of S.hands) if (h.player && h.kind!=='gosterge' && h.kind!=='manual') per[h.player] = (per[h.player]||0) + 1;
@@ -470,6 +473,7 @@ function renderStats(c, ready){
   lines.append(line(handsA, 'bitirilən əl', handsB),
     el('div',{class:'stat-line'}, el('span',{class:'ca', text:perTxt(c.playersA)}), el('span',{text:'kim neçə bitirib'}), el('span',{class:'cb', text:perTxt(c.playersB), style:'text-align:right'})),
     line(lostA, 'itirilən xal', lostB));
+  if (c.carryA || c.carryB) lines.prepend(line(c.carryA, 'əvvəlki qələbələr', c.carryB), line(wA, 'bu saytda udulan oyun', wB));
   if (draws) lines.append(el('div',{class:'stat-line'}, el('span'), el('span',{text: draws + ' heç-heçə'}), el('span')));
 }
 
@@ -532,7 +536,8 @@ function renderReset(){
   const b = $('resetBtn'); const armed = !!S.resetArmed;
   b.classList.toggle('armed', armed);
   b.textContent = armed ? 'Bütün oyunlar silinsin? Təsdiq üçün yenə basın' : 'Ümumi hesabı sıfırla';
-  b.disabled = !S.db || !S.canWrite || S.busy || (!S.matches.length && !S.hands.length);
+  const c = cfg();
+  b.disabled = !S.db || !S.canWrite || S.busy || (!S.matches.length && !S.hands.length && !c.carryA && !c.carryB);
 }
 $('resetBtn').onclick = () => {
   if (!S.resetArmed){
@@ -544,16 +549,18 @@ $('resetBtn').onclick = () => {
   withBusy(async () => {
     await S.db.collection('hands').clear();
     await S.db.collection('matches').clear();
+    await S.db.doc('config/main').update({ carry: { A: 0, B: 0 } });
     S.pick = null; S.x2 = false; S.changeDealer = false;
     toast('Ümumi hesab sıfırlandı');
   });
 };
 
-const SET_IDS = ['pA1','pA2','pB1','pB2','cStart','cAdi','cOkey','cCut','cCutOkey','cAfter'];
+const SET_IDS = ['pA1','pA2','pB1','pB2','cStart','cAdi','cOkey','cCut','cCutOkey','cAfter','cCarryA','cCarryB'];
 SET_IDS.forEach(id => $(id).addEventListener('input', () => { S.settingsDirty = true; }));
 function fillSettings(){
   if (S.settingsDirty) return; const c = cfg();
-  const vals = { pA1:c.playersA[0], pA2:c.playersA[1], pB1:c.playersB[0], pB2:c.playersB[1], cStart:c.start, cAdi:c.pts.adi, cOkey:c.pts.okey, cCut:c.pts.cut, cCutOkey:c.pts.cutOkey, cAfter:String(c.afterA1) };
+  const vals = { pA1:c.playersA[0], pA2:c.playersA[1], pB1:c.playersB[0], pB2:c.playersB[1], cStart:c.start, cAdi:c.pts.adi, cOkey:c.pts.okey, cCut:c.pts.cut, cCutOkey:c.pts.cutOkey, cAfter:String(c.afterA1), cCarryA:c.carryA, cCarryB:c.carryB };
+  $('cCarryALbl').textContent = 'Əvvəlki qələbələr · ' + c.teamA; $('cCarryBLbl').textContent = 'Əvvəlki qələbələr · ' + c.teamB;
   const opts = $('cAfter').options; opts[0].textContent = c.playersB[0]; opts[1].textContent = c.playersB[1];
   $('cAfterLbl').textContent = c.playersA[0] + '-dən sonra kim paylayır?';
   $('cOrder').textContent = 'Paylama sırası: ' + dealOrder(c).join(' → ') + ' → ' + dealOrder(c)[0];
@@ -566,6 +573,7 @@ $('cSave').onclick = () => withBusy(async () => {
   const playersA = [pl('pA1', c.playersA[0]), pl('pA2', c.playersA[1])], playersB = [pl('pB1', c.playersB[0]), pl('pB2', c.playersB[1])];
   const data = { playersA, playersB, teamA: playersA.join(' & '), teamB: playersB.join(' & '),
     start: Math.max(1, Math.round(n(v('cStart'), c.start))), afterA1: v('cAfter') === '1' ? 1 : 0,
+    carry: { A: Math.max(0, Math.round(n(v('cCarryA'), c.carryA))), B: Math.max(0, Math.round(n(v('cCarryB'), c.carryB))) },
     pts: { adi:Math.round(n(v('cAdi'),c.pts.adi)), okey:Math.round(n(v('cOkey'),c.pts.okey)), cut:Math.round(n(v('cCut'),c.pts.cut)), cutOkey:Math.round(n(v('cCutOkey'),c.pts.cutOkey)) } };
   await S.db.doc('config/main').set(data);
   S.config = data; S.settingsDirty = false; toast('Ayarlar saxlandı');
