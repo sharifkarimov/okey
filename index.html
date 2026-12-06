@@ -147,6 +147,12 @@ td .d{display:block;font-size:.78rem}
 .ca{color:var(--a)} .cb{color:var(--b)}
 tr:last-child td{border-bottom:none}
 .empty{color:var(--muted);font-size:.9rem;padding:6px 0}
+.hands-t th,.hands-t td{padding:7px 3px}
+.hands-t td:nth-child(2){width:100%}
+.hands-t td:nth-child(2){font-size:.85rem;line-height:1.3}
+.hands-t th.r,.hands-t td.r{width:1%;letter-spacing:0}
+.hands-t td:first-child{width:1%;padding-right:4px}
+.hands-t td:last-child button{padding:4px 6px}
 
 .stats{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;text-align:center}
 .stats .big{font-family:var(--font-display);font-weight:800;font-size:2.4rem;line-height:1;font-variant-numeric:tabular-nums}
@@ -207,7 +213,7 @@ tr:last-child td{border-bottom:none}
         <button class="small" id="newMatch" hidden>Yeni oyun başlat</button>
       </div>
     </div>
-    <div class="tbl-wrap"><table>
+    <div class="tbl-wrap"><table class="hands-t">
       <thead><tr><th>#</th><th>Nə oldu</th><th class="r" id="hA">A</th><th class="r" id="hB">B</th><th></th></tr></thead>
       <tbody id="hands"></tbody>
     </table></div>
@@ -317,8 +323,9 @@ function el(tag, attrs, ...kids){
 function render(){
   const c = cfg(); const ready = S.got.m && S.got.h;
   for (const [id,t] of [['nA',c.teamA],['nB',c.teamB],['wnA',c.teamA],['wnB',c.teamB]]) $(id).textContent = t;
-  for (const id of ['hA','gHA']) $(id).textContent = short(c.teamA);
-  for (const id of ['hB','gHB']) $(id).textContent = short(c.teamB);
+  const ini = ps => ps.map(x => String(x).trim().charAt(0).toLocaleUpperCase('az')).join('&');
+  for (const id of ['hA','gHA']) { $(id).textContent = ini(c.playersA); $(id).title = c.teamA; }
+  for (const id of ['hB','gHB']) { $(id).textContent = ini(c.playersB); $(id).title = c.teamB; }
   const mult = S.x2 ? 2 : 1;
   document.querySelectorAll('[data-p]').forEach(b => { const v = c.pts[b.dataset.p] * mult; b.textContent = b.tagName==='B' ? fmtDelta(v) || '0' : v; });
 
