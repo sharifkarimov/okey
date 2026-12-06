@@ -52,10 +52,10 @@ window.FIREBASE_CONFIG = {
 [hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.45;
-  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:20px 48px}
-.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:10px 48px}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 h1,h2{font-family:var(--font-display);margin:0;text-wrap:balance}
-h1{font-size:1.7rem;font-weight:800;letter-spacing:-.01em}
+h1{font-size:1.35rem;font-weight:800;letter-spacing:-.01em}
 h2{font-size:1.05rem;font-weight:600}
 .num{font-variant-numeric:tabular-nums}
 .muted{color:var(--muted)}
@@ -66,22 +66,22 @@ header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;
 .pill.live::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 
 /* Scoreboard */
-.board{background:var(--felt);color:var(--felt-fg);border-radius:18px;padding:18px 16px 16px;display:flex;flex-direction:column;gap:14px}
-.teams{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.team{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;text-align:center}
-.team .name{font-weight:600;font-size:.95rem;max-width:100%;overflow-wrap:anywhere}
-.tile{background:var(--tile);border:1px solid var(--tile-edge);border-radius:12px;width:min(132px,100%);aspect-ratio:3/4;max-width:100%;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 4px 0 var(--tile-edge),0 8px 18px var(--tile-shadow);position:relative}
-.tile .n{font-family:var(--font-display);font-weight:800;font-size:clamp(2.6rem,12vw,4rem);line-height:1;font-variant-numeric:tabular-nums}
-.tile .dot{width:12px;height:12px;border-radius:50%;margin-top:10px}
+.board{background:var(--felt);color:var(--felt-fg);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.team{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;text-align:center}
+.team .name{font-weight:600;font-size:.85rem;line-height:1.2;max-width:100%;overflow-wrap:anywhere}
+.tile{background:var(--tile);border:1px solid var(--tile-edge);border-radius:10px;width:min(140px,100%);height:58px;max-width:100%;
+  display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;box-shadow:0 3px 0 var(--tile-edge),0 6px 12px var(--tile-shadow);position:relative}
+.tile .n{font-family:var(--font-display);font-weight:800;font-size:2.6rem;line-height:1;font-variant-numeric:tabular-nums}
+.tile .dot{width:10px;height:10px;border-radius:50%}
 .team.A .n{color:var(--tile-a)} .team.A .dot{background:var(--tile-a)}
 .team.B .n{color:var(--tile-b)} .team.B .dot{background:var(--tile-b)}
 .team.lost .tile{opacity:.55}
-.pips{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;max-width:150px}
-.pips i{width:6px;height:6px;border-radius:2px;background:rgba(255,255,255,.85)}
+.pips{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;max-width:150px}
+.pips i{width:5px;height:5px;border-radius:2px;background:rgba(255,255,255,.85)}
 .pips i.off{background:rgba(255,255,255,.2)}
-.banner{background:rgba(255,255,255,.12);border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:600}
-.board-note{font-size:.85rem;opacity:.85;text-align:center}
+.banner{background:rgba(255,255,255,.12);border-radius:10px;padding:6px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:600}
+.board-note{font-size:.8rem;line-height:1.3;opacity:.85;text-align:center}
 
 /* Buttons */
 button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:10px 12px;font-weight:600}
@@ -108,7 +108,7 @@ button.danger.armed{background:var(--a);color:#fff;border-color:var(--a)}
 .who button{display:flex;flex-direction:column;align-items:center;gap:2px}
 .deal-tag{font-size:.68rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
 .dealer{display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
-.dealer .now{display:inline-flex;align-items:center;gap:10px;background:var(--felt-fg);color:var(--felt);border-radius:999px;padding:8px 8px 8px 14px;font-weight:600;flex-wrap:wrap;justify-content:center}
+.dealer .now{display:inline-flex;align-items:center;gap:10px;background:var(--felt-fg);color:var(--felt);border-radius:999px;padding:4px 6px 4px 12px;font-weight:600;flex-wrap:wrap;justify-content:center}
 .dealer .now b{font-family:var(--font-display);font-weight:800;font-size:1.15rem}
 .dealer .now .next{font-weight:500;opacity:.75;font-size:.85rem}
 .dealer .now button{padding:4px 10px;font-size:.8rem;border-radius:999px;background:transparent;color:var(--felt);border-color:currentColor}
